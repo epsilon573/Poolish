@@ -57,32 +57,83 @@ button:disabled {
   outline: 2px solid #e8b04a;
   outline-offset: 2px;
 }
-.potted {
+.grow {
   flex: 1;
+}
+.balls {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.potted li {
-  width: 26px;
-  height: 26px;
+.balls li {
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   display: grid;
   place-items: center;
 }
-.potted span {
-  width: 15px;
-  height: 15px;
+.balls span {
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: #f6f1e4;
   color: #17171a;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
-  line-height: 15px;
+  line-height: 13px;
   text-align: center;
+}
+.balls .down {
+  opacity: 0.18;
+}
+.player {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--dim);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.player .balls {
+  flex-wrap: nowrap;
+}
+.player.active {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: #e8b04a;
+}
+button.asking {
+  background: #8f2f22;
+  border-color: #d1452e;
+}
+.result {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(360px, 80vw);
+  height: max-content;
+  padding: 24px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  text-align: center;
+  z-index: 1;
+}
+.result h2 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+.result p {
+  margin: 0 0 18px;
+  color: var(--dim);
 }
 main {
   display: grid;
@@ -178,4 +229,38 @@ footer {
   text-align: center;
   font-size: 14px;
   color: var(--dim);
+}
+footer.foul {
+  color: #ff8a75;
+}
+@media (max-width: 960px) {
+  h1 {
+    display: none;
+  }
+  header {
+    gap: 6px;
+  }
+  .player {
+    gap: 6px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .balls {
+    gap: 2px;
+  }
+  .balls li {
+    width: 15px;
+    height: 15px;
+  }
+  .balls span {
+    width: 10px;
+    height: 10px;
+    font-size: 7px;
+    line-height: 10px;
+  }
+  header button {
+    font-size: 12px;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
 }
