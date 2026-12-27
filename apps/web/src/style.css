@@ -1,0 +1,181 @@
+:root {
+  color-scheme: dark;
+  --ink: #efe6d4;
+  --dim: #a89c88;
+  --panel: #241d19;
+  --edge: #43372f;
+  font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  background: #171311;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.app {
+  position: relative;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 45%, #33281f, #171311 75%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+}
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+button:hover:enabled {
+  border-color: var(--dim);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid #e8b04a;
+  outline-offset: 2px;
+}
+.potted {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.potted li {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.potted span {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #f6f1e4;
+  color: #17171a;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+main {
+  display: grid;
+  grid-template-columns: 44px 84px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 0;
+}
+/* The table canvas lies under everything; only real controls catch the pointer. */
+header,
+main,
+footer {
+  position: relative;
+  pointer-events: none;
+}
+header button,
+main > * {
+  pointer-events: auto;
+}
+.table {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.table canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.power {
+  position: relative;
+  height: min(100%, 420px);
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.power[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.fill {
+  position: absolute;
+  inset: 0 0 auto;
+  background: linear-gradient(#e8b04a, #d1452e) top / 100% 420px no-repeat;
+}
+.grip {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 44px;
+  margin-top: 1px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(#efe6d4 0 3px, #b9ab92 3px 6px) center / 18px 21px no-repeat
+    #6d4630;
+}
+.spin {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--dim);
+  text-align: center;
+}
+.cueball {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff, #e6dcc6 70%, #b7aa8e);
+  touch-action: none;
+  cursor: crosshair;
+}
+.cueball::before {
+  content: '';
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  border: 1px dashed #9a8d74;
+}
+.cueball i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 50%;
+  background: #c22d24;
+}
+footer {
+  min-height: 20px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dim);
+}

@@ -1,0 +1,25 @@
+{
+  "name": "poolish",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "volta": {
+    "node": "24.22.1"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @poolish/web",
+    "build": "npm run build -w @poolish/web",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/physics && tsc -p apps/web"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
