@@ -1,17 +1,99 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
-import { MAX_TIP_OFFSET } from '@poolish/physics';
-import { ballColour } from './ballMesh';
-import { groupOf, type MatchState, type Player } from '@poolish/rules';
-import { PoolGame, type Hud, type Mode } from './game';
+import type { ReactNode } from 'react';
+import { otherPlayer } from '@poolish/rules';
+import { Card, OnlineCard } from './cards';
+import { BallIcon, ConfirmButton, PlayerPanel, PowerSlider, SpinPicker } from './controls';
+import { PoolGame, playerName, type Hud, type Mode } from './game';
+import {
+  OnlineGame,
+  createMatch,
+  inviteLink,
+  matchInUrl,
+  openMatch,
+  type OnlineStatus,
+} from './online';
 import { TableView } from './view';
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 const DEGREE = Math.PI / 180;
 
+/** Chooses which game is on: on this screen, or online. */
 export function App() {
-  const [game] = useState(() => new PoolGame(newSeed()));
+  const [game, setGame] = useState<PoolGame>(() => new PoolGame(newSeed()));
+  const [entry, setEntry] = useState<'joining' | 'failed' | null>(null);
+
+  const play = (next: PoolGame) => {
+    const url = next instanceof OnlineGame ? inviteLink(next.status.matchId) : location.pathname;
+    history.replaceState(null, '', url);
+    setEntry(null);
+    setGame(next);
+  };
+  const enter = (open: () => Promise<OnlineGame>) => {
+    setEntry('joining');
+    open().then(play, (error: unknown) => {
+      console.warn('Could not open the match', error);
+      setEntry('failed');
+    });
+  };
+  const startLocal = (mode: Mode) => {
+    if (game instanceof OnlineGame) game.leave();
+    play(new PoolGame(newSeed(), mode));
+  };
+
+  const opened = useRef(false);
+  useEffect(() => {
+    const id = matchInUrl();
+    if (!id || opened.current) return;
+    opened.current = true; // effects run twice in development; join only once
+    enter(() => openMatch(id));
+  }, []);
+
+  let overlay: ReactNode = null;
+  if (entry === 'joining') overlay = <Card title="Connecting…" />;
+  if (entry === 'failed') {
+    overlay = (
+      <Card title="Can't open this match">
+        <p>It may be full or finished, or the game server may be down.</p>
+        <button type="button" autoFocus onClick={() => enter(createMatch)}>
+          Start a new match
+        </button>
+        <button type="button" onClick={() => startLocal('match')}>
+          Play on this screen
+        </button>
+      </Card>
+    );
+  }
+  return (
+    <Table
+      game={game}
+      overlay={overlay}
+      startLocal={startLocal}
+      restart={(mode) => game.start(mode, newSeed())}
+      startOnline={() => enter(createMatch)}
+    />
+  );
+}
+
+interface TableProps {
+  game: PoolGame;
+  /** Shown over the table instead of the game's own cards. */
+  overlay: ReactNode;
+  startLocal: (mode: Mode) => void;
+  /** Racks up again in the same local game, so the break alternates. */
+  restart: (mode: Mode) => void;
+  startOnline: () => void;
+}
+
+const noSubscription = () => () => {};
+const noStatus = () => null;
+
+function Table({ game, overlay, startLocal, restart, startOnline }: TableProps) {
   const hud = useSyncExternalStore(game.subscribe, game.getHud);
+  const online = game instanceof OnlineGame ? game : null;
+  const status = useSyncExternalStore(
+    online?.subscribeStatus ?? noSubscription,
+    online?.getStatus ?? noStatus,
+  );
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -20,8 +102,9 @@ export function App() {
   }, [game]);
 
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.target instanceof HTMLInputElement) return;
       e.preventDefault();
       const step = e.shiftKey ? 1 : 0.1;
       game.turn((e.key === 'ArrowLeft' ? step : -step) * DEGREE);
@@ -31,21 +114,42 @@ export function App() {
   }, [game]);
 
   const { match } = hud;
-  const mode: Mode = match ? 'match' : 'practice';
-  const otherMode: Mode = match ? 'practice' : 'match';
-  const start = (m: Mode) => game.start(m, newSeed());
-  const underway = match !== null && !match.breaking && match.winner === null;
+  const over = match !== null && match.winner !== null;
+  const started = status ? status.turnEndsAt > 0 : match !== null && !match.breaking;
+  const underway = started && !over;
+
+  let card = overlay;
+  if (!card && online && status) {
+    card = (
+      <OnlineCard game={online} hud={hud} status={status} onLeave={() => startLocal('match')} />
+    );
+  } else if (!card && over) {
+    card = (
+      <Card title={`${playerName(match.winner!)} wins`}>
+        <p>{hud.message}</p>
+        <button type="button" autoFocus onClick={() => restart('match')}>
+          Play again
+        </button>
+      </Card>
+    );
+  }
 
   return (
     <div className="app">
       <div className="table" ref={host} />
       <header>
         <h1>Poolish</h1>
-        {hud.match ? (
-          <>
-            <PlayerPanel player={0} match={hud.match} potted={hud.potted} />
-            <PlayerPanel player={1} match={hud.match} potted={hud.potted} />
-          </>
+        {match ? (
+          ([0, 1] as const).map((player) => (
+            <PlayerPanel
+              key={player}
+              player={player}
+              match={match}
+              potted={hud.potted}
+              online={started ? status : null}
+              shooting={hud.phase === 'aiming'}
+            />
+          ))
         ) : (
           <ol className="balls grow" aria-label={`${hud.potted.length} of 15 balls potted`}>
             {hud.potted.map((id) => (
@@ -53,205 +157,50 @@ export function App() {
             ))}
           </ol>
         )}
-        <ConfirmButton ask={underway} onConfirm={() => start(mode)}>
-          New game
-        </ConfirmButton>
-        <ConfirmButton ask={underway} onConfirm={() => start(otherMode)}>
-          {otherMode === 'practice' ? 'Practise' : 'Two players'}
-        </ConfirmButton>
+        {status ? (
+          <ConfirmButton
+            ask={underway}
+            question="Leave and lose?"
+            onConfirm={() => startLocal('match')}
+          >
+            Leave
+          </ConfirmButton>
+        ) : (
+          <>
+            <ConfirmButton ask={underway} onConfirm={() => restart(match ? 'match' : 'practice')}>
+              New game
+            </ConfirmButton>
+            <ConfirmButton ask={underway} onConfirm={() => restart(match ? 'practice' : 'match')}>
+              {match ? 'Practise' : 'Two players'}
+            </ConfirmButton>
+            <ConfirmButton ask={underway} onConfirm={startOnline}>
+              Play online
+            </ConfirmButton>
+          </>
+        )}
       </header>
       <main>
         <PowerSlider game={game} hud={hud} />
         <SpinPicker game={game} hud={hud} />
       </main>
-      {match?.winner != null && (
-        <section className="result" aria-label="Result">
-          <h2>Player {match.winner + 1} wins</h2>
-          <p>{hud.message}</p>
-          <button type="button" autoFocus onClick={() => start('match')}>
-            Play again
-          </button>
-        </section>
-      )}
+      {card}
       <footer role="status" className={hud.foul ? 'foul' : ''}>
-        {hud.message ||
-          'Drag on the table to aim, then pull the power bar down and let go. ← → fine-tune the aim.'}
+        {footer(hud, status)}
       </footer>
     </div>
   );
 }
 
-function BallIcon({ id, down = false }: { id: number; down?: boolean }) {
-  const colour = `#${ballColour(id).toString(16).padStart(6, '0')}`;
-  const background =
-    id > 8 ? `linear-gradient(#f6f1e4 22%, ${colour} 22% 78%, #f6f1e4 78%)` : colour;
-  return (
-    <li className={down ? 'down' : ''} style={{ background }}>
-      <span>{id}</span>
-    </li>
-  );
-}
+const HELP =
+  'Drag on the table to aim, then pull the power bar down and let go. ← → fine-tune the aim.';
 
-const GROUPS = { solids: [1, 2, 3, 4, 5, 6, 7], stripes: [9, 10, 11, 12, 13, 14, 15] };
-
-function PlayerPanel({
-  player,
-  match,
-  potted,
-}: {
-  player: Player;
-  match: MatchState;
-  potted: number[];
-}) {
-  const active = match.winner === null && match.turn === player;
-  const group = match.groups?.[player];
-  const left = group ? 7 - potted.filter((id) => groupOf(id) === group).length : 0;
-  return (
-    <div className={`player ${active ? 'active' : ''}`} aria-current={active}>
-      <strong>Player {player + 1}</strong>
-      {!group && <span>Open table</span>}
-      {group && left > 0 && (
-        <ol className="balls" aria-label={`${group}, ${left} left`}>
-          {GROUPS[group].map((id) => (
-            <BallIcon key={id} id={id} down={potted.includes(id)} />
-          ))}
-        </ol>
-      )}
-      {group && left === 0 && (
-        <ol className="balls" aria-label="On the 8 ball">
-          <BallIcon id={8} down={potted.includes(8)} />
-        </ol>
-      )}
-    </div>
-  );
-}
-
-/** Asks for a second press when a game in progress would be lost. */
-function ConfirmButton({
-  ask,
-  onConfirm,
-  children,
-}: {
-  ask: boolean;
-  onConfirm: () => void;
-  children: string;
-}) {
-  const [asking, setAsking] = useState(false);
-  return (
-    <button
-      type="button"
-      className={asking ? 'asking' : ''}
-      onBlur={() => setAsking(false)}
-      onClick={(e) => {
-        e.currentTarget.focus(); // Safari doesn't focus buttons, and blur cancels
-        if (ask && !asking) return setAsking(true);
-        setAsking(false);
-        onConfirm();
-      }}
-    >
-      {asking ? 'End this game?' : children}
-    </button>
-  );
-}
-
-interface ControlProps {
-  game: PoolGame;
-  hud: Hud;
-}
-
-/** Pull down to draw the cue back; let go to shoot. */
-function PowerSlider({ game, hud }: ControlProps) {
-  const pulling = useRef(false);
-  const pull = (e: PointerEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    game.setPower((e.clientY - box.top - 24) / (box.height - 48));
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown') game.setPower(hud.power + 0.05);
-    else if (e.key === 'ArrowUp') game.setPower(hud.power - 0.05);
-    else if (e.key === 'Enter' || e.key === ' ') game.shoot();
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <div
-      className="power"
-      role="slider"
-      tabIndex={0}
-      aria-label="Shot power. Down arrow adds power, Enter shoots."
-      aria-orientation="vertical"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(hud.power * 100)}
-      aria-disabled={hud.phase !== 'aiming'}
-      onKeyDown={onKeyDown}
-      onPointerDown={(e) => {
-        if (hud.phase !== 'aiming') return;
-        pulling.current = true;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        pull(e);
-      }}
-      onPointerMove={(e) => pulling.current && pull(e)}
-      onPointerUp={() => {
-        if (pulling.current) game.shoot();
-        pulling.current = false;
-      }}
-      onPointerCancel={() => {
-        pulling.current = false;
-        game.setPower(0);
-      }}
-    >
-      <div className="fill" style={{ height: `${hud.power * 100}%` }} />
-      <div className="grip" style={{ top: `calc(${hud.power} * (100% - 48px))` }} />
-    </div>
-  );
-}
-
-/** Choose where the tip strikes the cue ball. */
-function SpinPicker({ game, hud }: ControlProps) {
-  const pick = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.buttons === 0) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const side = ((e.clientX - box.left) / box.width) * 2 - 1;
-    const top = 1 - ((e.clientY - box.top) / box.height) * 2;
-    game.setSpin(side, top);
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const step = MAX_TIP_OFFSET / 5;
-    const moves: Record<string, [number, number]> = {
-      w: [0, step],
-      s: [0, -step],
-      a: [-step, 0],
-      d: [step, 0],
-    };
-    const move = moves[e.key.toLowerCase()];
-    if (move) game.setSpin(hud.side + move[0], hud.top + move[1]);
-  };
-  const names = [
-    hud.top > 0.02 ? 'follow' : hud.top < -0.02 ? 'draw' : '',
-    hud.side > 0.02 ? 'right' : hud.side < -0.02 ? 'left' : '',
-  ].filter(Boolean);
-  const name = names.join(' ') || 'centre';
-  return (
-    <div className="spin">
-      <div
-        className="cueball"
-        role="group"
-        tabIndex={0}
-        aria-label={`Spin: ${name}. Use W, A, S and D to change it.`}
-        onKeyDown={onKeyDown}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pick(e);
-        }}
-        onPointerMove={pick}
-      >
-        <i style={{ left: `${50 + hud.side * 50}%`, top: `${50 - hud.top * 50}%` }} />
-      </div>
-      <span>{name}</span>
-      <button type="button" disabled={name === 'centre'} onClick={() => game.setSpin(0, 0)}>
-        Centre
-      </button>
-    </div>
-  );
+function footer(hud: Hud, status: OnlineStatus | null): string {
+  if (!status || !hud.match) return hud.message || HELP;
+  if (status.turnEndsAt === 0 || hud.match.winner !== null) return hud.message;
+  const them = otherPlayer(status.seat);
+  if (!status.present[them]) {
+    return `${playerName(them)} lost connection and has a minute to come back.`;
+  }
+  const mine = hud.phase === 'aiming' && hud.match.turn === status.seat;
+  return mine ? `${hud.message} Your turn.` : hud.message;
 }

@@ -1,32 +1,30 @@
 import {
-  MAX_SHOT_SPEED,
   MAX_TIP_OFFSET,
   R,
-  ballAt,
-  canPlace,
   createTable,
   previewAim,
   rackEightBall,
   sampleTrack,
-  simulateShot,
   type AimPreview,
   type Ball,
-  type ShotResult,
   type Vec2,
 } from '@poolish/physics';
+import { MIN_POWER, STRIKE_TIME, shotFrom, type Aim } from '@poolish/protocol';
 import {
-  EIGHT,
-  judgeShot,
   legalTargets,
   newMatch,
   otherPlayer,
+  placeCueBall,
+  takeTurn,
   type MatchState,
   type Player,
+  type Turn,
   type Verdict,
 } from '@poolish/rules';
 
 export type Mode = 'match' | 'practice';
-export type Phase = 'aiming' | 'striking' | 'rolling';
+/** `sent` is waiting for the server to play the shot. */
+export type Phase = 'aiming' | 'sent' | 'striking' | 'rolling';
 
 /** The part of the game the React controls show. */
 export interface Hud {
@@ -42,16 +40,6 @@ export interface Hud {
   foul: boolean;
 }
 
-/** Below this the player is taken to have changed their mind. */
-const MIN_POWER = 0.03;
-/** Seconds the cue takes to reach the ball. */
-export const STRIKE_TIME = 0.08;
-
-/** Fine control at the soft end, a full break at the top. */
-export function powerToSpeed(power: number): number {
-  return 0.2 + (MAX_SHOT_SPEED - 0.2) * Math.min(1, Math.max(0, power)) ** 1.7;
-}
-
 const FOULS = {
   scratch: 'Cue ball potted',
   'no-contact': 'No ball hit',
@@ -60,7 +48,7 @@ const FOULS = {
   'weak-break': 'Break too weak',
 } as const;
 
-const playerName = (p: Player) => `Player ${p + 1}`;
+export const playerName = (p: Player) => `Player ${p + 1}`;
 
 function describe({ state, foul, claimed, respotEight }: Verdict, shooter: Player): string {
   if (state.winner !== null) {
@@ -97,8 +85,7 @@ export class PoolGame {
     foul: false,
   };
 
-  private shot: ShotResult | null = null;
-  private strikePower = 0;
+  private shot: Turn | null = null;
   private breaker: Player = 1;
   private listeners = new Set<() => void>();
 
@@ -112,7 +99,7 @@ export class PoolGame {
   };
   getHud = (): Hud => this.hud;
 
-  private set(change: Partial<Hud>): void {
+  protected set(change: Partial<Hud>): void {
     this.hud = { ...this.hud, ...change };
     this.listeners.forEach((f) => f());
   }
@@ -145,7 +132,17 @@ export class PoolGame {
   /** Whether the player may aim and shoot now. */
   get ready(): boolean {
     const { phase, match } = this.hud;
-    return phase === 'aiming' && (match === null || match.winner === null);
+    return phase === 'aiming' && (match === null || match.winner === null) && this.mayAct;
+  }
+
+  /** Overridden online, where it may be the other player's turn. */
+  protected get mayAct(): boolean {
+    return true;
+  }
+
+  /** Whether to draw the cue, whoever is holding it. */
+  get showsCue(): boolean {
+    return this.hud.phase !== 'rolling' && this.hud.match?.winner == null;
   }
 
   /** Whether the cue ball may be picked up now. */
@@ -175,9 +172,8 @@ export class PoolGame {
 
   moveCueBall(p: Vec2): void {
     if (!this.inHand) return;
-    const x =
-      this.hud.match?.ballInHand === 'behind-line' ? Math.min(p.x, this.table.headSpot.x) : p.x;
-    if (canPlace(this.table, this.balls, 0, { x, y: p.y })) this.cue.p = { x, y: p.y };
+    const spot = placeCueBall(this.table, this.hud.match, this.balls, p);
+    if (spot) this.cue.p = spot;
   }
 
   setPower(power: number): void {
@@ -201,27 +197,39 @@ export class PoolGame {
       this.set({ power: 0 });
       return;
     }
-    this.strikePower = this.hud.power;
+    this.playShot(this.aim);
+  }
+
+  /** How the shot is lined up now. */
+  get aim(): Aim {
+    const { power, side, top } = this.hud;
+    return { angle: this.angle, power, side, top, cue: { ...this.cue.p } };
+  }
+
+  protected playShot(aim: Aim): void {
+    this.animate(aim, takeTurn(this.table, this.hud.match, this.balls, shotFrom(aim)));
+  }
+
+  /** Shows a shot whose outcome is already decided. */
+  protected animate(aim: Aim, turn: Turn): void {
+    this.shot = turn;
+    this.balls = turn.tracks.map((k) => sampleTrack(k, -1));
+    this.cue.p = { ...aim.cue };
+    this.angle = aim.angle;
     this.clock = 0;
-    this.set({ phase: 'striking', message: '', foul: false });
+    const { power, side, top } = aim;
+    this.set({ phase: 'striking', power, side, top, message: '', foul: false });
   }
 
   tick(dt: number): void {
-    if (this.hud.phase === 'aiming') return;
+    const { shot } = this;
+    if (!shot) return;
     this.clock += dt;
     if (this.hud.phase === 'striking') {
       if (this.clock < STRIKE_TIME) return;
       this.clock -= STRIKE_TIME;
-      // Online, this result will come from the server instead.
-      this.shot = simulateShot(this.table, this.balls, {
-        angle: this.angle,
-        speed: powerToSpeed(this.strikePower),
-        side: this.hud.side,
-        top: this.hud.top,
-      });
       this.set({ phase: 'rolling', power: 0 });
     }
-    const shot = this.shot!;
     this.balls = shot.tracks.map((k) => sampleTrack(k, this.clock));
 
     const before = this.hud.potted.length;
@@ -237,45 +245,34 @@ export class PoolGame {
 
   /** Where a ball went down and how long ago, while a shot is running. */
   drop(id: number): { pocket: number; age: number } | null {
-    const e = this.shot?.events.find((x) => x.type === 'pocket' && x.ball === id);
-    return e?.type === 'pocket' && e.t <= this.clock ? { pocket: e.pocket, age: this.clock - e.t } : null;
+    const e = this.hud.phase === 'rolling' && this.shot?.events.find((x) => x.type === 'pocket' && x.ball === id);
+    return e && e.type === 'pocket' && e.t <= this.clock ? { pocket: e.pocket, age: this.clock - e.t } : null;
   }
 
-  private finish(shot: ShotResult): void {
-    const onTable = shot.tracks
-      .filter((k) => k[0]!.ball.motion !== 'pocketed')
-      .map((k) => k[0]!.ball.id);
-    this.balls = shot.balls;
+  /** Drops any shot being shown, for a new start. */
+  protected clearShot(): void {
     this.shot = null;
+  }
 
-    const { match } = this.hud;
-    const scratched = this.cue.motion === 'pocketed';
+  private finish({ verdict, events, balls }: Turn): void {
+    this.balls = balls;
+    this.shot = null;
+    const potted = this.hud.potted.filter((id) => balls[id]!.motion === 'pocketed');
+
     let message = '';
-    let foul = false;
-    let state = match;
-    if (match) {
-      const verdict = judgeShot(match, onTable, shot.events);
-      state = verdict.state;
-      foul = verdict.foul !== null;
-      message = describe(verdict, match.turn);
-      if (verdict.respotEight) this.respot(EIGHT, this.table.footSpot);
-    } else if (scratched) {
+    if (verdict) message = describe(verdict, this.hud.match!.turn);
+    else if (events.some((e) => e.type === 'pocket' && e.ball === 0)) {
       message = 'Scratch. Drag the cue ball anywhere.';
     }
-    if (scratched) this.respot(0, this.table.headSpot);
-
-    const potted = this.hud.potted.filter((id) => this.balls[id]!.motion === 'pocketed');
-    if (!match && potted.length === 15) message = 'Table cleared!';
-    this.set({ phase: 'aiming', match: state, side: 0, top: 0, potted, message, foul });
-  }
-
-  /** Puts a ball on a spot, or the nearest clear place found by spiralling out. */
-  private respot(id: number, spot: Vec2): void {
-    let p = spot;
-    for (let i = 1; i < 5000 && !canPlace(this.table, this.balls, id, p); i++) {
-      const r = 0.002 * i ** 0.75;
-      p = { x: spot.x + r * Math.cos(i * 2.4), y: spot.y + r * Math.sin(i * 2.4) };
-    }
-    this.balls[id] = ballAt(id, p);
+    if (!verdict && potted.length === 15) message = 'Table cleared!';
+    this.set({
+      phase: 'aiming',
+      match: verdict?.state ?? null,
+      side: 0,
+      top: 0,
+      potted,
+      message,
+      foul: verdict !== null && verdict.foul !== null,
+    });
   }
 }

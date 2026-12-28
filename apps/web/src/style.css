@@ -114,7 +114,7 @@ button.asking {
   background: #8f2f22;
   border-color: #d1452e;
 }
-.result {
+.card {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -127,11 +127,11 @@ button.asking {
   text-align: center;
   z-index: 1;
 }
-.result h2 {
+.card h2 {
   margin: 0 0 6px;
   font-size: 26px;
 }
-.result p {
+.card p {
   margin: 0 0 18px;
   color: var(--dim);
 }
@@ -232,6 +232,45 @@ footer {
 }
 footer.foul {
   color: #ff8a75;
+}
+.card button + button {
+  margin-left: 8px;
+}
+.card input {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: #171311;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.player {
+  position: relative;
+  overflow: hidden;
+}
+.timer {
+  order: 1;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.timer i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #e8b04a;
+  transform-origin: left;
+}
+.timer.late {
+  color: #ff8a75;
+}
+.timer.late i {
+  background: #d1452e;
 }
 @media (max-width: 960px) {
   h1 {
