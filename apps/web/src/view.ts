@@ -184,8 +184,8 @@ export class TableView {
     const { game, guide, stick } = this;
     const { phase, power, side } = game.hud;
     guide.clear();
-    stick.visible = phase !== 'rolling';
-    if (phase === 'rolling') return;
+    stick.visible = phase === 'striking' || game.ready;
+    if (!stick.visible) return;
 
     const p = game.cue.p;
     const dir = { x: Math.cos(game.angle), y: Math.sin(game.angle) };
@@ -199,7 +199,13 @@ export class TableView {
     stick.rotation = game.angle;
     if (phase === 'striking') return;
 
+    if (game.inHand && game.hud.match) {
+      guide.circle(p.x * MM, p.y * MM, R * MM * 1.55);
+      guide.stroke({ color: 0xe8b04a, alpha: 0.9, width: 5 });
+    }
+
     const { contact, hit } = game.preview();
+    const illegal = hit !== undefined && !game.isTarget(hit.ball);
     const line = (from: Vec2, d: Vec2, length: number, alpha: number) => {
       guide.moveTo(from.x * MM, from.y * MM);
       guide.lineTo((from.x + d.x * length) * MM, (from.y + d.y * length) * MM);
@@ -210,8 +216,15 @@ export class TableView {
       line({ x: p.x + dir.x * R, y: p.y + dir.y * R }, dir, distance - 2 * R, 0.6);
     }
     guide.circle(contact.x * MM, contact.y * MM, R * MM - 2);
-    guide.stroke({ color: 0xffffff, alpha: 0.85, width: 4 });
-    if (hit) {
+    guide.stroke({ color: illegal ? 0xff6a55 : 0xffffff, alpha: 0.95, width: illegal ? 6 : 4 });
+    if (illegal) {
+      // Crossed out: hitting this ball first would be a foul.
+      const k = R * MM * 0.6;
+      const [x, y] = [contact.x * MM, contact.y * MM];
+      guide.moveTo(x - k, y - k).lineTo(x + k, y + k);
+      guide.moveTo(x - k, y + k).lineTo(x + k, y - k);
+      guide.stroke({ color: 0xff6a55, width: 6 });
+    } else if (hit) {
       const target = game.balls[hit.ball]!.p;
       const rim = { x: target.x + hit.objectDir.x * R, y: target.y + hit.objectDir.y * R };
       const cueShare = Math.hypot(hit.cueDir.x, hit.cueDir.y);
@@ -245,7 +258,7 @@ export class TableView {
       'pointerdown',
       (e) => {
         const p = toTable(e);
-        dragging = onCue(p) ? 'cue' : 'aim';
+        dragging = this.game.inHand && onCue(p) ? 'cue' : 'aim';
         canvas.setPointerCapture(e.pointerId);
         apply(p);
       },
@@ -256,8 +269,8 @@ export class TableView {
       (e) => {
         const p = toTable(e);
         apply(p);
-        const idle = this.game.hud.phase === 'aiming';
-        canvas.style.cursor = !idle ? 'default' : dragging === 'cue' || onCue(p) ? 'grab' : 'crosshair';
+        const grab = this.game.inHand && (dragging === 'cue' || onCue(p));
+        canvas.style.cursor = !this.game.ready ? 'default' : grab ? 'grab' : 'crosshair';
       },
       { signal },
     );

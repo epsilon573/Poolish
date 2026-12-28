@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { MAX_TIP_OFFSET } from '@poolish/physics';
 import { ballColour } from './ballMesh';
-import { PoolGame, type Hud } from './game';
+import { groupOf, type MatchState, type Player } from '@poolish/rules';
+import { PoolGame, type Hud, type Mode } from './game';
 import { TableView } from './view';
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
@@ -29,21 +30,50 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [game]);
 
+  const { match } = hud;
+  const mode: Mode = match ? 'match' : 'practice';
+  const otherMode: Mode = match ? 'practice' : 'match';
+  const start = (m: Mode) => game.start(m, newSeed());
+  const underway = match !== null && !match.breaking && match.winner === null;
+
   return (
     <div className="app">
       <div className="table" ref={host} />
       <header>
         <h1>Poolish</h1>
-        <PottedBalls ids={hud.potted} />
-        <button type="button" onClick={() => game.rack(newSeed())}>
-          New rack
-        </button>
+        {hud.match ? (
+          <>
+            <PlayerPanel player={0} match={hud.match} potted={hud.potted} />
+            <PlayerPanel player={1} match={hud.match} potted={hud.potted} />
+          </>
+        ) : (
+          <ol className="balls grow" aria-label={`${hud.potted.length} of 15 balls potted`}>
+            {hud.potted.map((id) => (
+              <BallIcon key={id} id={id} />
+            ))}
+          </ol>
+        )}
+        <ConfirmButton ask={underway} onConfirm={() => start(mode)}>
+          New game
+        </ConfirmButton>
+        <ConfirmButton ask={underway} onConfirm={() => start(otherMode)}>
+          {otherMode === 'practice' ? 'Practise' : 'Two players'}
+        </ConfirmButton>
       </header>
       <main>
         <PowerSlider game={game} hud={hud} />
         <SpinPicker game={game} hud={hud} />
       </main>
-      <footer role="status">
+      {match?.winner != null && (
+        <section className="result" aria-label="Result">
+          <h2>Player {match.winner + 1} wins</h2>
+          <p>{hud.message}</p>
+          <button type="button" autoFocus onClick={() => start('match')}>
+            Play again
+          </button>
+        </section>
+      )}
+      <footer role="status" className={hud.foul ? 'foul' : ''}>
         {hud.message ||
           'Drag on the table to aim, then pull the power bar down and let go. ← → fine-tune the aim.'}
       </footer>
@@ -51,20 +81,76 @@ export function App() {
   );
 }
 
-function PottedBalls({ ids }: { ids: number[] }) {
+function BallIcon({ id, down = false }: { id: number; down?: boolean }) {
+  const colour = `#${ballColour(id).toString(16).padStart(6, '0')}`;
+  const background =
+    id > 8 ? `linear-gradient(#f6f1e4 22%, ${colour} 22% 78%, #f6f1e4 78%)` : colour;
   return (
-    <ol className="potted" aria-label={`${ids.length} of 15 balls potted`}>
-      {ids.map((id) => {
-        const colour = `#${ballColour(id).toString(16).padStart(6, '0')}`;
-        const background =
-          id > 8 ? `linear-gradient(#f6f1e4 22%, ${colour} 22% 78%, #f6f1e4 78%)` : colour;
-        return (
-          <li key={id} style={{ background }}>
-            <span>{id}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <li className={down ? 'down' : ''} style={{ background }}>
+      <span>{id}</span>
+    </li>
+  );
+}
+
+const GROUPS = { solids: [1, 2, 3, 4, 5, 6, 7], stripes: [9, 10, 11, 12, 13, 14, 15] };
+
+function PlayerPanel({
+  player,
+  match,
+  potted,
+}: {
+  player: Player;
+  match: MatchState;
+  potted: number[];
+}) {
+  const active = match.winner === null && match.turn === player;
+  const group = match.groups?.[player];
+  const left = group ? 7 - potted.filter((id) => groupOf(id) === group).length : 0;
+  return (
+    <div className={`player ${active ? 'active' : ''}`} aria-current={active}>
+      <strong>Player {player + 1}</strong>
+      {!group && <span>Open table</span>}
+      {group && left > 0 && (
+        <ol className="balls" aria-label={`${group}, ${left} left`}>
+          {GROUPS[group].map((id) => (
+            <BallIcon key={id} id={id} down={potted.includes(id)} />
+          ))}
+        </ol>
+      )}
+      {group && left === 0 && (
+        <ol className="balls" aria-label="On the 8 ball">
+          <BallIcon id={8} down={potted.includes(8)} />
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** Asks for a second press when a game in progress would be lost. */
+function ConfirmButton({
+  ask,
+  onConfirm,
+  children,
+}: {
+  ask: boolean;
+  onConfirm: () => void;
+  children: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <button
+      type="button"
+      className={asking ? 'asking' : ''}
+      onBlur={() => setAsking(false)}
+      onClick={(e) => {
+        e.currentTarget.focus(); // Safari doesn't focus buttons, and blur cancels
+        if (ask && !asking) return setAsking(true);
+        setAsking(false);
+        onConfirm();
+      }}
+    >
+      {asking ? 'End this game?' : children}
+    </button>
   );
 }
 
