@@ -1,7 +1,8 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { R, type Vec2 } from '@poolish/physics';
 import { BallMesh } from './ballMesh';
-import { STRIKE_TIME, type PoolGame } from './game';
+import { STRIKE_TIME } from '@poolish/protocol';
+import type { PoolGame } from './game';
 
 /** Drawing units are millimetres with y up, so curves tessellate smoothly. */
 const MM = 1000;
@@ -184,7 +185,7 @@ export class TableView {
     const { game, guide, stick } = this;
     const { phase, power, side } = game.hud;
     guide.clear();
-    stick.visible = phase === 'striking' || game.ready;
+    stick.visible = game.showsCue;
     if (!stick.visible) return;
 
     const p = game.cue.p;

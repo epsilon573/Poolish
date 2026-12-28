@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@colyseus/sdk": "^0.18.11",
     "@poolish/physics": "*",
+    "@poolish/protocol": "*",
+    "@poolish/rules": "*",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

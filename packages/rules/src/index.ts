@@ -1,5 +1,7 @@
 import type { ShotEvent } from '@poolish/physics';
 
+export * from './turn';
+
 export type Player = 0 | 1;
 export type Group = 'solids' | 'stripes';
 
@@ -127,4 +129,18 @@ export function judgeShot(
   const stays = own ? potted.some((b) => groupOf(b) === own) : potted.length > 0;
   if (!stays) next.turn = otherPlayer(turn);
   return { state: next, foul: null, claimed, respotEight: eightDown };
+}
+
+/** The player at the table ran out of time. */
+export function timeOut(state: MatchState): MatchState {
+  return {
+    ...state,
+    turn: otherPlayer(state.turn),
+    ballInHand: state.breaking ? 'behind-line' : 'anywhere',
+  };
+}
+
+/** A player gives up, leaves or is timed out of the match. */
+export function concede(state: MatchState, loser: Player): MatchState {
+  return { ...state, winner: otherPlayer(loser) };
 }

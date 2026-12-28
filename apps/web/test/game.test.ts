@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { MAX_SHOT_SPEED, R, isValidShot, previewAim, simulateShot } from '@poolish/physics';
-import { PoolGame, powerToSpeed } from '../src/game';
+import { powerToSpeed } from '@poolish/protocol';
+import { PoolGame } from '../src/game';
 
 /** Runs the clock until the table is still. */
 function play(game: PoolGame, power: number) {

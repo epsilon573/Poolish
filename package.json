@@ -13,12 +13,14 @@
     "node": "24.22.1"
   },
   "scripts": {
-    "dev": "npm run dev -w @poolish/web",
+    "dev": "concurrently -k -n web,server \"npm run dev -w @poolish/web\" \"npm run dev -w @poolish/server\"",
+    "dev:lan": "concurrently -k -n web,server \"npm run dev -w @poolish/web -- --host\" \"npm run dev -w @poolish/server\"",
     "build": "npm run build -w @poolish/web",
     "test": "vitest run",
-    "typecheck": "tsc -p packages/physics && tsc -p packages/rules && tsc -p apps/web"
+    "typecheck": "tsc -p packages/physics && tsc -p packages/rules && tsc -p packages/protocol && tsc -p apps/server && tsc -p apps/web"
   },
   "devDependencies": {
+    "concurrently": "^10.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

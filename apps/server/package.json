@@ -1,0 +1,23 @@
+{
+  "name": "@poolish/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.18.31",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "^0.18.5",
+    "@poolish/physics": "*",
+    "@poolish/protocol": "*",
+    "@poolish/rules": "*",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.11",
+    "@types/node": "^24.19.5"
+  }
+}

@@ -1,14 +1,15 @@
 # Poolish
 Multiplayer pool game with a realistic physics engine.
 
-So far: 8-ball for two players on one screen, and a practice table. Online play comes next.
+Play 8-ball online by sending a friend a link, on one screen, or practise alone.
 
 ## Run it
 Needs Node 22.12 or newer (`nvm install` picks up `.nvmrc`).
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # web on http://localhost:5173, game server on 2567
+npm run dev:lan    # the same, but reachable from other devices on your network
 npm test
 npm run typecheck
 ```
@@ -16,7 +17,16 @@ npm run typecheck
 ## Layout
 - `packages/physics`: the table, balls and shot simulation. No dependencies and no DOM, so the game server can run the same code.
 - `packages/rules`: judges a finished shot from its events and returns the next match state. Also free of DOM code.
-- `apps/web`: the browser game. `game.ts` holds the state, `view.ts` draws it with PixiJS, `App.tsx` has the React controls.
+- `packages/protocol`: the messages between browser and server, and the checks on them.
+- `apps/server`: the Colyseus game server. `match.ts` is the authoritative match, `room.ts` connects it to players and timers.
+- `apps/web`: the browser game. `game.ts` holds the state, `view.ts` draws it with PixiJS, and the `.tsx` files are the React interface. `online.ts` is a match played through the server.
+
+## How online play works
+Browsers send only how a player lines up and shoots. The server checks the turn and the input, simulates the shot, applies the rules and sends both players the ball paths to replay.
+
+- A turn lasts 30 seconds from when the balls stop. Running out is a foul; three in a row loses.
+- A player who refreshes or drops out has 60 seconds to return to their seat. Leaving on purpose loses at once.
+- Matches live in the server's memory, so restarting it ends them. `GAME_PORT` changes its port.
 
 ## The rules
 Simplified 8-ball, without calling pockets:
